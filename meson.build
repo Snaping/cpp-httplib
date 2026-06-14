@@ -32,7 +32,7 @@ version = meson.project_version()
 if version == 'undefined'
   version = cxx.get_define('CPPHTTPLIB_VERSION',
     prefix: '#include <httplib.h>',
-    include_directories: include_directories('.')).strip('"')
+    include_directories: include_directories('include')).strip('"')
   assert(version != '', 'failed to get version from httplib.h')
 endif
 
@@ -117,27 +117,38 @@ endif
 
 cpp_httplib_dep = dependency('', required: false)
 
-if get_option('compile')
-  python3 = find_program('python3')
+# Modular source tree (include/httplib/** + src/**.cc) is generated from the
+# canonical httplib.h by scripts/carve.py and committed to the repo, so the
+# compiled build just compiles the implementation units directly -- no
+# configure-time codegen. scripts/amalgamate.py regenerates the single-header
+# dist/httplib.h for vendoring; it is not needed here.
+httplib_inc = include_directories('include')
+httplib_sources = files(
+  'src/httplib.cc',
+  'src/core/result.cc',
+  'src/client/stream_api.cc',
+  'src/sse/sse.cc'
+)
 
-  httplib_ch = custom_target(
-    'split',
-    input: 'httplib.h',
-    output: ['httplib.cc', 'httplib.h'],
-    command: [python3, files('split.py'), '--out', meson.current_build_dir()],
-    install: true,
-    install_dir: [false, get_option('includedir')]
-  )
+if get_option('compile')
   lib = library(
     'cpp-httplib',
-    sources: httplib_ch,
+    sources: httplib_sources,
+    include_directories: httplib_inc,
     dependencies: deps,
     cpp_args: args,
     version: version,
     soversion: version.split('.')[0] + '.' + version.split('.')[1],
     install: true
   )
-  cpp_httplib_dep = declare_dependency(compile_args: args, dependencies: deps, link_with: lib, sources: httplib_ch[1], version: version)
+  install_subdir('include', install_dir: get_option('includedir'), strip_directory: true)
+  cpp_httplib_dep = declare_dependency(
+    compile_args: args,
+    dependencies: deps,
+    include_directories: httplib_inc,
+    link_with: lib,
+    version: version
+  )
 
   import('pkgconfig').generate(
     lib,
@@ -147,8 +158,8 @@ if get_option('compile')
     version: version
   )
 else
-  install_headers('httplib.h')
-  cpp_httplib_dep = declare_dependency(compile_args: args, dependencies: deps, include_directories: '.', version: version)
+  install_subdir('include', install_dir: get_option('includedir'), strip_directory: true)
+  cpp_httplib_dep = declare_dependency(compile_args: args, dependencies: deps, include_directories: httplib_inc, version: version)
 
   import('pkgconfig').generate(
     name: 'cpp-httplib',

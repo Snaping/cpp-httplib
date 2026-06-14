@@ -79,7 +79,7 @@ cmake_minimum_required(VERSION 3.14.0 FATAL_ERROR)
 # Get the CPPHTTPLIB_VERSION value and use it as a version
 # This gets the string with the CPPHTTPLIB_VERSION value from the header.
 # This is so the maintainer doesn't actually need to update this manually.
-file(STRINGS httplib.h _raw_version_string REGEX "CPPHTTPLIB_VERSION \"([0-9]+\\.[0-9]+\\.[0-9]+)\"")
+file(STRINGS include/httplib/core/config.h _raw_version_string REGEX "CPPHTTPLIB_VERSION \"([0-9]+\\.[0-9]+\\.[0-9]+)\"")
 
 # Extracts just the version string itself from the whole string contained in _raw_version_string
 # since _raw_version_string would contain the entire line of code where it found the version string
@@ -276,33 +276,42 @@ endif()
 include(GNUInstallDirs)
 
 if(HTTPLIB_COMPILE)
-	# Put the split script into the build dir
-	configure_file(split.py "${CMAKE_CURRENT_BINARY_DIR}/split.py"
-		COPYONLY
-	)
-	# Needs to be in the same dir as the python script
-	configure_file(httplib.h "${CMAKE_CURRENT_BINARY_DIR}/httplib.h"
-		COPYONLY
-	)
-
-	# Used outside of this if-else
+	# The modular source tree (include/httplib/** + src/**.cc) is generated from
+	# the canonical httplib.h by scripts/carve.py and committed to the repo, so
+	# the compiled build needs no configure-time codegen -- it just compiles the
+	# implementation units directly. (scripts/amalgamate.py regenerates the
+	# single-header dist/httplib.h for vendoring; it is not needed by this build.)
 	set(_INTERFACE_OR_PUBLIC PUBLIC)
-	# Brings in the Python3_EXECUTABLE path we can use.
-	find_package(Python3 REQUIRED)
-	# Actually split the file
-	# Keeps the output in the build dir to not pollute the main dir
-	execute_process(COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_BINARY_DIR}/split.py"
-		WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-		ERROR_VARIABLE _httplib_split_error
-	)
-	if(_httplib_split_error)
-		message(FATAL_ERROR "Failed when trying to split cpp-httplib with the Python script.\n${_httplib_split_error}")
-	endif()
 
-	# If building modules, also generate the module file
+	# Modular headers are the include root; "httplib.h" resolves to the umbrella.
+	set(_httplib_build_includedir "${CMAKE_CURRENT_SOURCE_DIR}/include")
+
+	# Two-tier impl layout: one main translation unit plus self-contained peels.
+	add_library(${PROJECT_NAME} ${HTTPLIB_LIB_TYPE}
+		"${CMAKE_CURRENT_SOURCE_DIR}/src/httplib.cc"
+		"${CMAKE_CURRENT_SOURCE_DIR}/src/core/result.cc"
+		"${CMAKE_CURRENT_SOURCE_DIR}/src/client/stream_api.cc"
+		"${CMAKE_CURRENT_SOURCE_DIR}/src/sse/sse.cc"
+	)
+	target_sources(${PROJECT_NAME}
+		PUBLIC
+			$<BUILD_INTERFACE:${_httplib_build_includedir}/httplib.h>
+			$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/httplib.h>
+	)
+
+	# Optional C++20 named module. It only wraps `#include "httplib.h"`, so it is
+	# generated from the canonical single header; the wrapped include resolves to
+	# the modular umbrella via this target's include directories.
 	if(HTTPLIB_BUILD_MODULES)
+		# Brings in the Python3_EXECUTABLE path we can use.
+		find_package(Python3 REQUIRED)
 		# Put the generate_module script into the build dir
 		configure_file(generate_module.py "${CMAKE_CURRENT_BINARY_DIR}/generate_module.py"
+			COPYONLY
+		)
+		# generate_module.py reads ./httplib.h to lift the global-module-fragment
+		# system includes; feed it the canonical single header.
+		configure_file(httplib.h "${CMAKE_CURRENT_BINARY_DIR}/httplib.h"
 			COPYONLY
 		)
 		# Generate the module file
@@ -313,16 +322,9 @@ if(HTTPLIB_COMPILE)
 		if(_httplib_module_error)
 			message(FATAL_ERROR "Failed when trying to generate cpp-httplib module with the Python script.\n${_httplib_module_error}")
 		endif()
+		# generate_module.py writes <out>/httplib.cppm (out dir defaults to "out").
+		set(_httplib_module_dir "${CMAKE_CURRENT_BINARY_DIR}/out")
 	endif()
-
-	# split.py puts output in "out"
-	set(_httplib_build_includedir "${CMAKE_CURRENT_BINARY_DIR}/out")
-	add_library(${PROJECT_NAME} ${HTTPLIB_LIB_TYPE} "${_httplib_build_includedir}/httplib.cc")
-	target_sources(${PROJECT_NAME}
-		PUBLIC
-			$<BUILD_INTERFACE:${_httplib_build_includedir}/httplib.h>
-			$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/httplib.h>
-	)
 
 	# Add C++20 module support if requested
 	# Include from separate file to prevent parse errors on older CMake versions
@@ -340,7 +342,8 @@ else()
 	# This is for header-only.
 	set(_INTERFACE_OR_PUBLIC INTERFACE)
 	add_library(${PROJECT_NAME} INTERFACE)
-	set(_httplib_build_includedir "${CMAKE_CURRENT_SOURCE_DIR}")
+	# Header-only consumers also use the modular tree; "httplib.h" is the umbrella.
+	set(_httplib_build_includedir "${CMAKE_CURRENT_SOURCE_DIR}/include")
 endif()
 # Lets you address the target with httplib::httplib
 # Only useful if building in-tree, versus using it from an installation.
@@ -433,7 +436,11 @@ if(HTTPLIB_INSTALL)
 		install(TARGETS ${PROJECT_NAME} EXPORT httplibTargets)
 	endif()
 
-	install(FILES "${_httplib_build_includedir}/httplib.h" TYPE INCLUDE)
+	# Install the modular header tree (umbrella httplib.h + include/httplib/**).
+	install(DIRECTORY "${_httplib_build_includedir}/"
+		TYPE INCLUDE
+		FILES_MATCHING PATTERN "*.h"
+	)
 
 	install(FILES
 		"${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}Config.cmake"

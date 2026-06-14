@@ -12,8 +12,8 @@ if(HTTPLIB_BUILD_MODULES)
 		PUBLIC
 			FILE_SET CXX_MODULES 
 			BASE_DIRS 
-				"${_httplib_build_includedir}"
+				"${_httplib_module_dir}"
 			FILES
-				"${_httplib_build_includedir}/httplib.cppm"
+				"${_httplib_module_dir}/httplib.cppm"
 	)
 endif()
