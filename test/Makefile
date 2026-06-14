@@ -1,5 +1,5 @@
 CXX = clang++
-CXXFLAGS = -g -std=c++11 -I. -Wall -Wextra -Wtype-limits -Wconversion -Wshadow $(EXTRA_CXXFLAGS) -DCPPHTTPLIB_USE_NON_BLOCKING_GETADDRINFO -fsanitize=address # -fno-exceptions -DCPPHTTPLIB_NO_EXCEPTIONS
+CXXFLAGS = -g -std=c++11 -I../include -I. -Wall -Wextra -Wtype-limits -Wconversion -Wshadow $(EXTRA_CXXFLAGS) -DCPPHTTPLIB_USE_NON_BLOCKING_GETADDRINFO -fsanitize=address # -fno-exceptions -DCPPHTTPLIB_NO_EXCEPTIONS
 
 ifneq ($(OS), Windows_NT)
 	UNAME_S := $(shell uname -s)
@@ -60,7 +60,7 @@ LIB_FUZZING_ENGINE ?= standalone_fuzz_target_runner.o
 CLANG_FORMAT = clang-format
 REALPATH = $(shell which grealpath 2>/dev/null || which realpath 2>/dev/null)
 STYLE_CHECK_FILES = $(filter-out httplib.h httplib.cc, \
-	$(wildcard example/*.h example/*.cc fuzzing/*.h fuzzing/*.cc *.h *.cc ../httplib.h))
+	$(wildcard example/*.h example/*.cc fuzzing/*.h fuzzing/*.cc *.h *.cc ../include/httplib.h))
 
 all : test test_split
 	LSAN_OPTIONS=suppressions=lsan_suppressions.txt $(SETARCH) ./test
@@ -168,38 +168,38 @@ proxy_wolfssl : test_proxy_wolfssl
 	cd proxy && docker compose down; \
 	exit $$exit_code
 
-test : test.cc include_httplib.cc ../httplib.h Makefile cert.pem
-	$(CXX) -o $@ -I.. $(CXXFLAGS) test.cc include_httplib.cc $(TEST_ARGS)
+test : test.cc include_httplib.cc ../include/httplib.h Makefile cert.pem
+	$(CXX) -o $@ -I../include $(CXXFLAGS) test.cc include_httplib.cc $(TEST_ARGS)
 	@file $@
 
 # Note: The intention of test_split is to verify that it works to compile and
 # link the split httplib.h, so there is normally no need to execute it.
-test_split : test.cc ../httplib.h httplib.cc Makefile cert.pem
-	$(CXX) -o $@ $(CXXFLAGS) test.cc httplib.cc $(TEST_ARGS)
+test_split : test.cc ../include/httplib.h ../src/httplib.cc Makefile cert.pem
+	$(CXX) -o $@ $(CXXFLAGS) test.cc ../src/httplib.cc $(TEST_ARGS)
 
 # Mbed TLS backend targets
-test_mbedtls : test.cc include_httplib.cc ../httplib.h Makefile cert.pem
-	$(CXX) -o $@ -I.. $(CXXFLAGS) test.cc include_httplib.cc $(TEST_ARGS_MBEDTLS)
+test_mbedtls : test.cc include_httplib.cc ../include/httplib.h Makefile cert.pem
+	$(CXX) -o $@ -I../include $(CXXFLAGS) test.cc include_httplib.cc $(TEST_ARGS_MBEDTLS)
 	@file $@
 
-test_split_mbedtls : test.cc ../httplib.h httplib.cc Makefile cert.pem
-	$(CXX) -o $@ $(CXXFLAGS) test.cc httplib.cc $(TEST_ARGS_MBEDTLS)
+test_split_mbedtls : test.cc ../include/httplib.h ../src/httplib.cc Makefile cert.pem
+	$(CXX) -o $@ $(CXXFLAGS) test.cc ../src/httplib.cc $(TEST_ARGS_MBEDTLS)
 
 # wolfSSL backend targets
-test_wolfssl : test.cc include_httplib.cc ../httplib.h Makefile cert.pem
-	$(CXX) -o $@ -I.. $(CXXFLAGS) test.cc include_httplib.cc $(TEST_ARGS_WOLFSSL)
+test_wolfssl : test.cc include_httplib.cc ../include/httplib.h Makefile cert.pem
+	$(CXX) -o $@ -I../include $(CXXFLAGS) test.cc include_httplib.cc $(TEST_ARGS_WOLFSSL)
 	@file $@
 
-test_split_wolfssl : test.cc ../httplib.h httplib.cc Makefile cert.pem
-	$(CXX) -o $@ $(CXXFLAGS) test.cc httplib.cc $(TEST_ARGS_WOLFSSL)
+test_split_wolfssl : test.cc ../include/httplib.h ../src/httplib.cc Makefile cert.pem
+	$(CXX) -o $@ $(CXXFLAGS) test.cc ../src/httplib.cc $(TEST_ARGS_WOLFSSL)
 
 # No TLS
-test_no_tls : test.cc include_httplib.cc ../httplib.h Makefile
-	$(CXX) -o $@ -I.. $(CXXFLAGS) test.cc include_httplib.cc $(TEST_ARGS_NO_TLS)
+test_no_tls : test.cc include_httplib.cc ../include/httplib.h Makefile
+	$(CXX) -o $@ -I../include $(CXXFLAGS) test.cc include_httplib.cc $(TEST_ARGS_NO_TLS)
 	@file $@
 
-test_split_no_tls : test.cc ../httplib.h httplib.cc Makefile
-	$(CXX) -o $@ $(CXXFLAGS) test.cc httplib.cc $(TEST_ARGS_NO_TLS)
+test_split_no_tls : test.cc ../include/httplib.h ../src/httplib.cc Makefile
+	$(CXX) -o $@ $(CXXFLAGS) test.cc ../src/httplib.cc $(TEST_ARGS_NO_TLS)
 
 # ThreadPool unit tests (no TLS, no compression needed)
 #
@@ -219,8 +219,8 @@ endif
 
 THREAD_POOL_CXXFLAGS := $(filter-out -fsanitize=address,$(CXXFLAGS))
 
-test_thread_pool : test_thread_pool.cc ../httplib.h Makefile
-	$(CXX) -o $@ -I.. $(THREAD_POOL_CXXFLAGS) test_thread_pool.cc gtest/src/gtest-all.cc gtest/src/gtest_main.cc -Igtest -Igtest/include -lpthread $(THREAD_POOL_INTERPOSE_LDFLAGS)
+test_thread_pool : test_thread_pool.cc ../include/httplib.h Makefile
+	$(CXX) -o $@ -I../include $(THREAD_POOL_CXXFLAGS) test_thread_pool.cc gtest/src/gtest-all.cc gtest/src/gtest_main.cc -Igtest -Igtest/include -lpthread $(THREAD_POOL_INTERPOSE_LDFLAGS)
 
 check_abi:
 	@./check-shared-library-abi-compatibility.sh
@@ -254,21 +254,21 @@ ifneq ($(OS), Windows_NT)
 	endif
 endif
 
-test_benchmark : test_benchmark.cc ../httplib.h Makefile
-	$(CXX) -o $@ -I.. $(CXXFLAGS) test_benchmark.cc gtest/src/gtest-all.cc gtest/src/gtest_main.cc -Igtest -Igtest/include $(BENCHMARK_LIBS)
+test_benchmark : test_benchmark.cc ../include/httplib.h Makefile
+	$(CXX) -o $@ -I../include $(CXXFLAGS) test_benchmark.cc gtest/src/gtest-all.cc gtest/src/gtest_main.cc -Igtest -Igtest/include $(BENCHMARK_LIBS)
 
-test_websocket_heartbeat : test_websocket_heartbeat.cc ../httplib.h Makefile
-	$(CXX) -o $@ -I.. $(CXXFLAGS) test_websocket_heartbeat.cc $(TEST_ARGS)
+test_websocket_heartbeat : test_websocket_heartbeat.cc ../include/httplib.h Makefile
+	$(CXX) -o $@ -I../include $(CXXFLAGS) test_websocket_heartbeat.cc $(TEST_ARGS)
 	@file $@
 
-test_proxy : test_proxy.cc ../httplib.h Makefile cert.pem
-	$(CXX) -o $@ -I.. $(CXXFLAGS) test_proxy.cc $(TEST_ARGS)
+test_proxy : test_proxy.cc ../include/httplib.h Makefile cert.pem
+	$(CXX) -o $@ -I../include $(CXXFLAGS) test_proxy.cc $(TEST_ARGS)
 
-test_proxy_mbedtls : test_proxy.cc ../httplib.h Makefile cert.pem
-	$(CXX) -o $@ -I.. $(CXXFLAGS) test_proxy.cc $(TEST_ARGS_MBEDTLS)
+test_proxy_mbedtls : test_proxy.cc ../include/httplib.h Makefile cert.pem
+	$(CXX) -o $@ -I../include $(CXXFLAGS) test_proxy.cc $(TEST_ARGS_MBEDTLS)
 
-test_proxy_wolfssl : test_proxy.cc ../httplib.h Makefile cert.pem
-	$(CXX) -o $@ -I.. $(CXXFLAGS) test_proxy.cc $(TEST_ARGS_WOLFSSL)
+test_proxy_wolfssl : test_proxy.cc ../include/httplib.h Makefile cert.pem
+	$(CXX) -o $@ -I../include $(CXXFLAGS) test_proxy.cc $(TEST_ARGS_WOLFSSL)
 
 # Runs all fuzz harnesses based on the value of $(LIB_FUZZING_ENGINE).
 # By default LIB_FUZZING_ENGINE is standalone_fuzz_target_runner.o, so each
@@ -286,33 +286,33 @@ fuzz_test: server_fuzzer client_fuzzer header_parser_fuzzer url_parser_fuzzer
 	if [ -n "$$m" ]; then echo "./url_parser_fuzzer$$m"; ./url_parser_fuzzer $$m; else echo "(no url_parser_fuzzer corpus)"; fi
 
 # Fuzz target, so that you can choose which $(LIB_FUZZING_ENGINE) to use.
-server_fuzzer : fuzzing/server_fuzzer.cc ../httplib.h standalone_fuzz_target_runner.o
-	$(CXX) -o $@ -I.. $(CXXFLAGS) $< $(OPENSSL_SUPPORT) $(ZLIB_SUPPORT) $(BROTLI_SUPPORT) $(LIB_FUZZING_ENGINE) $(ZSTD_SUPPORT) $(LIBS)
+server_fuzzer : fuzzing/server_fuzzer.cc ../include/httplib.h standalone_fuzz_target_runner.o
+	$(CXX) -o $@ -I../include $(CXXFLAGS) $< $(OPENSSL_SUPPORT) $(ZLIB_SUPPORT) $(BROTLI_SUPPORT) $(LIB_FUZZING_ENGINE) $(ZSTD_SUPPORT) $(LIBS)
 	@file $@
 
-client_fuzzer : fuzzing/client_fuzzer.cc ../httplib.h standalone_fuzz_target_runner.o
-	$(CXX) -o $@ -I.. $(CXXFLAGS) $< $(OPENSSL_SUPPORT) $(ZLIB_SUPPORT) $(BROTLI_SUPPORT) $(LIB_FUZZING_ENGINE) $(ZSTD_SUPPORT) $(LIBS)
+client_fuzzer : fuzzing/client_fuzzer.cc ../include/httplib.h standalone_fuzz_target_runner.o
+	$(CXX) -o $@ -I../include $(CXXFLAGS) $< $(OPENSSL_SUPPORT) $(ZLIB_SUPPORT) $(BROTLI_SUPPORT) $(LIB_FUZZING_ENGINE) $(ZSTD_SUPPORT) $(LIBS)
 	@file $@
 
-header_parser_fuzzer : fuzzing/header_parser_fuzzer.cc ../httplib.h standalone_fuzz_target_runner.o
-	$(CXX) -o $@ -I.. $(CXXFLAGS) $< $(OPENSSL_SUPPORT) $(ZLIB_SUPPORT) $(BROTLI_SUPPORT) $(LIB_FUZZING_ENGINE) $(ZSTD_SUPPORT) $(LIBS)
+header_parser_fuzzer : fuzzing/header_parser_fuzzer.cc ../include/httplib.h standalone_fuzz_target_runner.o
+	$(CXX) -o $@ -I../include $(CXXFLAGS) $< $(OPENSSL_SUPPORT) $(ZLIB_SUPPORT) $(BROTLI_SUPPORT) $(LIB_FUZZING_ENGINE) $(ZSTD_SUPPORT) $(LIBS)
 	@file $@
 
-url_parser_fuzzer : fuzzing/url_parser_fuzzer.cc ../httplib.h standalone_fuzz_target_runner.o
-	$(CXX) -o $@ -I.. $(CXXFLAGS) $< $(OPENSSL_SUPPORT) $(ZLIB_SUPPORT) $(BROTLI_SUPPORT) $(LIB_FUZZING_ENGINE) $(ZSTD_SUPPORT) $(LIBS)
+url_parser_fuzzer : fuzzing/url_parser_fuzzer.cc ../include/httplib.h standalone_fuzz_target_runner.o
+	$(CXX) -o $@ -I../include $(CXXFLAGS) $< $(OPENSSL_SUPPORT) $(ZLIB_SUPPORT) $(BROTLI_SUPPORT) $(LIB_FUZZING_ENGINE) $(ZSTD_SUPPORT) $(LIBS)
 	@file $@
 
 # Standalone fuzz runner, which just reads inputs from fuzzing/corpus/ dir and
 # feeds it to server_fuzzer.
 standalone_fuzz_target_runner.o : fuzzing/standalone_fuzz_target_runner.cpp
-	$(CXX) -o $@ -I.. $(CXXFLAGS) -c $<
+	$(CXX) -o $@ -I../include $(CXXFLAGS) -c $<
 
-httplib.cc : ../httplib.h
-	python3 ../split.py -o .
+# Pre-split compiled unit (generated by scripts/carve.py)
+# No longer generated by split.py; the source lives at ../src/httplib.cc
 
 cert.pem:
 	./gen-certs.sh
 
 clean:
-	rm -rf test test_split test_mbedtls test_split_mbedtls test_wolfssl test_split_wolfssl test_no_tls, test_split_no_tls test_proxy test_proxy_mbedtls test_proxy_wolfssl test_benchmark server_fuzzer client_fuzzer header_parser_fuzzer url_parser_fuzzer *.pem *.0 *.o *.1 *.srl httplib.h httplib.cc _build* *.dSYM *_shard_*.log cpp-httplib
+	rm -rf test test_split test_mbedtls test_split_mbedtls test_wolfssl test_split_wolfssl test_no_tls, test_split_no_tls test_proxy test_proxy_mbedtls test_proxy_wolfssl test_benchmark server_fuzzer client_fuzzer header_parser_fuzzer url_parser_fuzzer *.pem *.0 *.o *.1 *.srl _build* *.dSYM *_shard_*.log cpp-httplib
 
